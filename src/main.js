@@ -1,6 +1,8 @@
 // Runs the whole game flow: loading -> menu -> play -> game over -> (ad) -> play again.
 // It also owns the mute button, pausing, saves and every platform call.
 // You normally never edit this file: a new game only changes config.js and game.js.
+// Games that want their own menu / game-over / pause screens define drawMenu,
+// drawGameOver or drawPaused in game.js (see the README); the flow and ads stay here.
 
 import config from "./config.js";
 import game from "./game.js";
@@ -57,12 +59,59 @@ const api = {
     score += n;
   },
   gameOver,
+  get state() {
+    return state; // menu | play | paused | gameover | ad | loading
+  },
+
+  // flow, for games with their own screens
+  startRun: () => startRun(),
+  playAgain: () => playAgain(),
+  revive: () => revive(),
+  toMenu: () => toMenu(),
+  pause: () => {
+    if (state === "play") setState("paused");
+  },
+  resume: () => {
+    if (state === "paused") {
+      setState("play");
+      startGameplay();
+    }
+  },
+  get canRevive() {
+    return canRevive();
+  },
+
+  // wipe the saved best score (for a "reset data" option)
+  resetBest() {
+    best = 0;
+    platform.save(KEY_BEST, 0);
+  },
+
+  // per-game saves (kept separate from other games)
+  save: (key, value) => platform.save(`${config.id}:${key}`, value),
+  load: (key) => platform.load(`${config.id}:${key}`),
+
+  // phones only; does nothing elsewhere
+  vibrate(ms = 15) {
+    try {
+      navigator.vibrate?.(ms);
+    } catch (e) {}
+  },
 
   // sound
-  sfx: (name, vol) => audio.sfx(name, vol),
+  sfx: (name, vol, rate) => audio.sfx(name, vol, rate),
   music: (name, vol) => audio.music(name, vol),
   stopMusic: () => audio.stopMusic(),
   loadSound: (name, url) => audio.load(name, url),
+  get muted() {
+    return audio.muted;
+  },
+  setMuted(v) {
+    audio.setMuted(v);
+    platform.save(KEY_MUTED, v ? 1 : 0);
+  },
+  setSfxOn: (v) => audio.setSfxOn(v),
+  setMusicOn: (v) => audio.setMusicOn(v),
 
   // images: await api.loadImage("monke", "assets/monke.png"), then api.img.monke
   img: images,
@@ -155,6 +204,13 @@ function gameOver() {
   setState("gameover");
 }
 
+function toMenu() {
+  stopGameplay();
+  fx.clear();
+  game.reset(api);
+  setState("menu");
+}
+
 async function playAgain() {
   const since = (performance.now() - lastAdAt) / 1000;
   if (
@@ -235,6 +291,7 @@ function drawMuteButton() {
 }
 
 function handleMuteTap() {
+  if (config.showMuteButton === false) return false;
   if (!input.tapped || input._keyTap) return false;
   if (Math.hypot(input.x - MUTE.x, input.y - MUTE.y) <= MUTE.r + 10) {
     audio.setMuted(!audio.muted);
@@ -296,6 +353,10 @@ engine.start((dt) => {
     fx.update(dt);
     drawGame();
     if (game.hud !== false && state === "play") api.text(String(score), W / 2, 110, 96);
+  } else if (state === "menu" && game.drawMenu) {
+    fx.update(dt);
+    game.updateMenu?.(dt, input, api);
+    if (state === "menu") game.drawMenu(g, api);
   } else if (state === "menu") {
     fx.update(dt);
     drawGame();
@@ -307,6 +368,10 @@ engine.start((dt) => {
     const pulse = 1 + Math.sin(stateTime * 5) * 0.06;
     api.text(input.usingKeyboard ? "Press Space to play" : "Tap to play", W / 2, H * 0.62, 56 * pulse);
     if (input.tapped && stateTime > 0.2) startRun();
+  } else if (state === "paused" && game.drawPaused) {
+    drawGame();
+    game.updatePaused?.(dt, input, api);
+    if (state === "paused") game.drawPaused(g, api);
   } else if (state === "paused") {
     drawGame();
     dim();
@@ -316,6 +381,12 @@ engine.start((dt) => {
       setState("play");
       startGameplay();
     }
+  } else if (state === "gameover" && game.drawGameOver) {
+    fx.update(dt);
+    drawGame();
+    const info = { score, best, newBest, canRevive: canRevive(), ready: stateTime > 0.6 };
+    game.updateGameOver?.(dt, input, api, info);
+    if (state === "gameover") game.drawGameOver(g, api, info);
   } else if (state === "gameover") {
     fx.update(dt);
     drawGame();
@@ -337,7 +408,7 @@ engine.start((dt) => {
     dim();
   }
 
-  if (state !== "ad") drawMuteButton();
+  if (state !== "ad" && config.showMuteButton !== false) drawMuteButton();
 });
 
 // Read-only hook for automated tests and the future clip generator.

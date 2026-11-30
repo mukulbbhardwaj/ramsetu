@@ -6,6 +6,8 @@
 
 let ctx = null;
 let master = null;
+let sfxBus = null; // sound effects go here
+let musicBus = null; // music goes here, so each can be switched off on its own
 let musicNode = null;
 let musicName = null;
 let unlocked = false; // browsers only allow sound after the first tap
@@ -15,6 +17,8 @@ const state = {
   userMuted: false, // the player's mute button
   platformMuted: false, // YouTube's audio setting
   paused: false, // pause / ads
+  sfxOn: true, // game settings: sound effects
+  musicOn: true, // game settings: music
 };
 
 function ensureCtx() {
@@ -24,6 +28,10 @@ function ensureCtx() {
   ctx = new AC();
   master = ctx.createGain();
   master.connect(ctx.destination);
+  sfxBus = ctx.createGain();
+  musicBus = ctx.createGain();
+  sfxBus.connect(master);
+  musicBus.connect(master);
   apply();
   return ctx;
 }
@@ -32,6 +40,8 @@ function apply() {
   if (!master) return;
   const silent = state.userMuted || state.platformMuted || state.paused;
   master.gain.setTargetAtTime(silent ? 0 : 1, ctx.currentTime, 0.02);
+  sfxBus.gain.setTargetAtTime(state.sfxOn ? 1 : 0, ctx.currentTime, 0.02);
+  musicBus.gain.setTargetAtTime(state.musicOn ? 1 : 0, ctx.currentTime, 0.02);
   if (state.paused) ctx.suspend?.();
   else if (unlocked) ctx.resume?.();
 }
@@ -47,18 +57,18 @@ const synths = {
   powerup: [{ type: "square", from: 300, to: 1200, dur: 0.3, vol: 0.12 }],
 };
 
-function playSynth(parts) {
+function playSynth(parts, rate = 1) {
   const t0 = ctx.currentTime;
   for (const p of parts) {
     const start = t0 + (p.delay || 0);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = p.type;
-    osc.frequency.setValueAtTime(p.from, start);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(p.to, 1), start + p.dur);
+    osc.frequency.setValueAtTime(p.from * rate, start);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(p.to * rate, 1), start + p.dur);
     g.gain.setValueAtTime(p.vol, start);
     g.gain.exponentialRampToValueAtTime(0.001, start + p.dur);
-    osc.connect(g).connect(master);
+    osc.connect(g).connect(sfxBus);
     osc.start(start);
     osc.stop(start + p.dur + 0.02);
   }
@@ -83,17 +93,19 @@ const audio = {
     }
   },
 
-  sfx(name, volume = 1) {
-    if (!ensureCtx() || state.paused) return;
+  // rate > 1 plays higher (e.g. rising pitch with a combo)
+  sfx(name, volume = 1, rate = 1) {
+    if (!ensureCtx() || state.paused || !state.sfxOn) return;
     if (buffers[name]) {
       const src = ctx.createBufferSource();
       const g = ctx.createGain();
       g.gain.value = volume;
       src.buffer = buffers[name];
-      src.connect(g).connect(master);
+      src.playbackRate.value = rate;
+      src.connect(g).connect(sfxBus);
       src.start();
     } else if (synths[name]) {
-      playSynth(synths[name]);
+      playSynth(synths[name], rate);
     }
   },
 
@@ -106,7 +118,7 @@ const audio = {
     g.gain.value = volume;
     src.buffer = buffers[name];
     src.loop = true;
-    src.connect(g).connect(master);
+    src.connect(g).connect(musicBus);
     src.start();
     musicNode = src;
     musicName = name;
@@ -131,6 +143,14 @@ const audio = {
   },
   setPlatformMuted(v) {
     state.platformMuted = v;
+    apply();
+  },
+  setSfxOn(v) {
+    state.sfxOn = v;
+    apply();
+  },
+  setMusicOn(v) {
+    state.musicOn = v;
     apply();
   },
   setPaused(v) {

@@ -52,7 +52,9 @@ let tutorialSeen = false;
 
 function loadSaves() {
   try {
-    settings = { ...settings, lang: defaultLang(), ...JSON.parse(api.load("settings") || "{}") };
+    // CrazyGames requires English by default; elsewhere Hindi for players in India
+    const lang = api.platform.name === "crazygames" ? "en" : defaultLang();
+    settings = { ...settings, lang, ...JSON.parse(api.load("settings") || "{}") };
   } catch (e) {}
   try {
     unlocked = new Set(JSON.parse(api.load("ach") || "[]"));
@@ -812,7 +814,7 @@ function resetData() {
   unlocked = new Set();
   totalStones = 0;
   tutorialSeen = false;
-  settings = { lang: defaultLang(), sfx: true, music: true, haptics: true };
+  settings = { lang: api.platform.name === "crazygames" ? "en" : defaultLang(), sfx: true, music: true, haptics: true };
   api.save("ach", "[]");
   api.save("total", 0);
   api.save("tutorial", "0");

@@ -12,6 +12,7 @@ export default {
   interstitialEveryNRuns: 3,
   minSecondsBetweenAds: 90,
   allowRevive: true,
+  skipMenuOn: ["crazygames"], // CrazyGames wants players to land straight in gameplay
   showMuteButton: false, // sound is in the game's own Settings
 
   ui: {

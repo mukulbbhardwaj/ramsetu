@@ -454,5 +454,7 @@ window.__monke = {
   game.reset(api);
   platform.loadingStop();
   platform.gameReady();
-  setState("menu");
+  // some portals (CrazyGames) want players to land straight in gameplay
+  if ((config.skipMenuOn || []).includes(platform.name)) startRun();
+  else setState("menu");
 })();

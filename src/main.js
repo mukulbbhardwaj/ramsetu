@@ -316,6 +316,16 @@ function button(label, y, primary) {
   return tappedAt(x, y, w, h);
 }
 
+// "a monke.studio game" at the bottom of the menu
+function drawCredit() {
+  if (config.showCredit === false) return;
+  const studio = config.studio || "monke.studio";
+  g.save();
+  g.globalAlpha = 0.7;
+  api.text(`a ${studio} game`, W / 2, H - 36, 24, "#ffffff");
+  g.restore();
+}
+
 function dim() {
   g.fillStyle = UI.dim;
   g.fillRect(0, 0, W, H);
@@ -337,7 +347,10 @@ engine.start((dt) => {
   if (state === "loading") {
     g.fillStyle = "#000";
     g.fillRect(0, 0, W, H);
-    api.text("Loading…", W / 2, H / 2, 48);
+    // studio splash while the game loads
+    const studio = config.studio || "monke.studio";
+    api.text(studio, W / 2, H / 2 - 20, 72, UI.accent);
+    api.text("Loading…", W / 2, H / 2 + 60, 32, "rgba(255,255,255,0.6)");
     if (!firstFrameSent) {
       firstFrameSent = true;
       resolveFirstFrame();
@@ -356,7 +369,10 @@ engine.start((dt) => {
   } else if (state === "menu" && game.drawMenu) {
     fx.update(dt);
     game.updateMenu?.(dt, input, api);
-    if (state === "menu") game.drawMenu(g, api);
+    if (state === "menu") {
+      game.drawMenu(g, api);
+      drawCredit();
+    }
   } else if (state === "menu") {
     fx.update(dt);
     drawGame();
@@ -367,6 +383,7 @@ engine.start((dt) => {
     if (best > 0) api.text(`Best: ${best}`, W / 2, H * 0.3 + 100, 44);
     const pulse = 1 + Math.sin(stateTime * 5) * 0.06;
     api.text(input.usingKeyboard ? "Press Space to play" : "Tap to play", W / 2, H * 0.62, 56 * pulse);
+    drawCredit();
     if (input.tapped && stateTime > 0.2) startRun();
   } else if (state === "paused" && game.drawPaused) {
     drawGame();

@@ -2,6 +2,8 @@
 export default {
   id: "ram-setu",
   title: "Ram Setu",
+  studio: "monke.studio",
+  showCredit: true,
 
   width: 720,
   height: 1280,

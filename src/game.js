@@ -15,6 +15,7 @@ import {
   LAP, NEAR_LANKA, STAGES, stageFor, difficulty, allowsDoubleSpawn, allowsBob,
   createSky, drawOcean, stoneImage,
 } from "./rs/world.js";
+import { createScene3d } from "./rs/scene3d.js";
 
 // ---- layout (logical 720 x 1280) -------------------------------------------
 const W = 720;
@@ -30,6 +31,15 @@ const GOOD = H * 0.12;
 const HUD_BOTTOM = 240; // taps above this are for the HUD, not the lanes
 const COUNTDOWN = 3;
 const BANNER_TIME = 1.6;
+const SPAWN_Y = -H * 0.15;
+
+// 3D: stones appear on the horizon and float toward you. visY() squeezes the
+// stone's logical y (spawn -> sink) into horizon -> gold line on screen; the
+// gold line itself stays at HIT_Y, so timing and Perfect/Good windows are unchanged.
+const VIS_TOP = H * 0.4;
+const VIS_K = (HIT_Y - VIS_TOP) / (HIT_Y - SPAWN_Y);
+const visY = (y) => HIT_Y + (y - HIT_Y) * VIS_K;
+let world = null; // the 3D scene, or null where WebGL is missing (then the 2D ocean is used)
 
 const LANE_KEYS = [
   ["a", "A", "j", "J", "1"],
@@ -115,6 +125,14 @@ export default {
       api.loadSound("over", "assets/over.mp3"),
     ]);
     loadSaves();
+    try {
+      // ?flat in the URL plays the old 2D look (for comparing, or very weak phones)
+      if (!new URLSearchParams(location.search).has("flat"))
+        world = createScene3d({ W, H, LANES, LANE_W, HIT_Y, STONE_W, visY, spawnY: SPAWN_Y });
+    } catch (e) {
+      console.warn("[3d] could not start, using the 2D ocean", e);
+      world = null;
+    }
     window.addEventListener("wheel", (e) => (wheel += e.deltaY), { passive: true });
     // read-only peek for the clip/preview-video recorder
     window.__rs = {
@@ -237,13 +255,12 @@ export default {
   },
 
   draw(g, a) {
-    const p = sky.cur;
-    drawOcean(g, W, H, p, clock);
+    drawWorld(g, api.state === "menu" ? "menu" : "play");
     if (api.state === "menu") return; // the home screen draws itself on top
 
     drawField(g);
-    const img = stoneImage(api.img.stone, stage);
-    for (const s of stones) {
+    const img = world ? null : stoneImage(api.img.stone, stage);
+    if (img) for (const s of stones) {
       const x = (s.lane + 0.5 + s.bob) * LANE_W;
       g.save();
       g.globalAlpha = Math.max(0, s.alpha);
@@ -292,7 +309,7 @@ export default {
   },
 
   drawMenu(g, a) {
-    drawOcean(g, W, H, sky.cur, clock);
+    drawWorld(g, "menu");
     const float = Math.sin(clock * (Math.PI / 2.2)) * 16;
 
     // top row: Story pill, Achievements, Settings
@@ -410,7 +427,7 @@ function spawnStone(lane, fallMs) {
   const id = nextId++;
   stones.push({
     id, lane, fallMs,
-    y: -H * 0.15,
+    y: SPAWN_Y,
     rot: Math.random() * 16 - 8,
     spin: id % 2 === 0 ? 18 : -22,
     bob: 0, tapped: false, alpha: 1, scale: 1,
@@ -441,9 +458,9 @@ function collect(s) {
 
   buzz(12);
   api.sfx("point", 0.7, 1 + Math.min(combo, 40) * 0.012);
-  const x = (s.lane + 0.5 + s.bob) * LANE_W;
-  for (const c of [C.gold, C.saffronLight, C.sindoor, C.foam]) api.burst(x, s.y, c, 4, 380);
-  if (grade) api.floatText(x, s.y - 90, grade, grade === "Perfect" ? C.gold : C.foam, 40);
+  const { x, y } = stoneOnScreen(s);
+  for (const c of [C.gold, C.saffronLight, C.sindoor, C.foam]) api.burst(x, y, c, 4, 380);
+  if (grade) api.floatText(x, y - 90, grade, grade === "Perfect" ? C.gold : C.foam, 40);
 
   const praise =
     combo === 10 ? t("combo10") :
@@ -453,7 +470,7 @@ function collect(s) {
     combo > 0 && combo % 50 === 0 ? t("comboN", combo) : null;
   if (praise) {
     buzz(30);
-    api.floatText(W / 2, s.y - 170, praise, C.saffronLight, 48);
+    api.floatText(W / 2, y - 170, praise, C.saffronLight, 48);
   }
 
   if (score % LAP === 0) {
@@ -487,8 +504,11 @@ function missTap() {
 }
 
 function sink(s) {
-  const x = (s.lane + 0.5) * LANE_W;
-  api.burst(x, H - 30, C.foam, 30, 520);
+  s.sunk = clock; // the 3D stone slides under the waves on the game-over screen
+  if (world) {
+    const p = stoneOnScreen(s);
+    api.burst(p.x, p.y, C.foam, 30, 520);
+  } else api.burst((s.lane + 0.5) * LANE_W, H - 30, C.foam, 30, 520);
   api.shake(20, 0.4);
   api.sfx("over", 0.9);
   buzz(120);
@@ -530,7 +550,22 @@ function checkAchievements() {
 // ============================================================================
 //  drawing: playfield and HUD
 // ============================================================================
+// The sea and sky: the 3D scene when there is WebGL, else the flat 2D ocean.
+function drawWorld(g, mode) {
+  if (!world) return drawOcean(g, W, H, sky.cur, clock);
+  const score = api.score;
+  const progress = mode === "menu" ? 0 : score > 0 && score % LAP === 0 ? 1 : (score % LAP) / LAP;
+  world.render({ time: clock, palette: sky.cur, stage, stones: mode === "menu" ? [] : stones, progress, mode });
+}
+
+// where a stone is drawn on screen (3D stones report it each frame)
+function stoneOnScreen(s) {
+  if (world && s._sx !== undefined) return { x: s._sx, y: s._sy };
+  return { x: (s.lane + 0.5 + (s.bob || 0)) * LANE_W, y: s.y };
+}
+
 function drawField(g) {
+  if (world) return drawField3d(g);
   g.strokeStyle = "rgba(255,213,79,0.25)";
   g.lineWidth = 3;
   for (let i = 1; i < LANES; i++) {
@@ -551,6 +586,43 @@ function drawField(g) {
   line.addColorStop(1, "rgba(138,209,216,0)");
   g.fillStyle = line;
   g.fillRect(0, HIT_Y - 3, W, 6);
+}
+
+// Lanes on the water run toward the horizon; the Perfect/Good bands are squeezed
+// the same way the stones' movement is, so the timing reads the same.
+function drawField3d(g) {
+  const lines = world.laneLines();
+  lines.forEach(([near, far], i) => {
+    const edge = i === 0 || i === LANES;
+    const gr = g.createLinearGradient(near.x, near.y, far.x, far.y);
+    gr.addColorStop(0, `rgba(255,213,79,${edge ? 0.18 : 0.42})`);
+    gr.addColorStop(0.55, `rgba(255,213,79,${edge ? 0.08 : 0.2})`);
+    gr.addColorStop(1, "rgba(255,213,79,0)");
+    g.strokeStyle = gr;
+    g.lineWidth = edge ? 2 : 3;
+    g.beginPath();
+    g.moveTo(near.x, near.y);
+    g.lineTo(far.x, far.y);
+    g.stroke();
+  });
+  const good = GOOD * VIS_K;
+  const perfect = PERFECT * VIS_K;
+  g.fillStyle = "rgba(138,209,216,0.10)";
+  g.fillRect(0, HIT_Y - good, W, good * 2);
+  g.fillStyle = "rgba(255,213,79,0.16)";
+  g.fillRect(0, HIT_Y - perfect, W, perfect * 2);
+  const line = g.createLinearGradient(0, 0, W, 0);
+  line.addColorStop(0, "rgba(138,209,216,0)");
+  line.addColorStop(0.25, "rgba(138,209,216,0.7)");
+  line.addColorStop(0.5, "rgba(255,213,79,1)");
+  line.addColorStop(0.75, "rgba(138,209,216,0.7)");
+  line.addColorStop(1, "rgba(138,209,216,0)");
+  g.save();
+  g.shadowColor = "rgba(255,213,79,0.8)";
+  g.shadowBlur = 18;
+  g.fillStyle = line;
+  g.fillRect(0, HIT_Y - 3, W, 6);
+  g.restore();
 }
 
 function drawHud(g) {
@@ -674,7 +746,9 @@ function drawTutorial(g) {
     g.strokeStyle = "rgba(255,213,79,0.8)";
     g.lineWidth = 5;
     g.beginPath();
-    g.arc((s.lane + 0.5) * LANE_W, s.y, r, 0, Math.PI * 2);
+    const p = stoneOnScreen(s);
+    const rr = world ? r * Math.max(0.6, (s._size || 190) / 190) : r;
+    g.arc(p.x, p.y, rr, 0, Math.PI * 2);
     g.stroke();
   }
 }

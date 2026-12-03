@@ -50,6 +50,7 @@ const files = INCLUDE.flatMap((p) => {
 const warnings = [];
 for (const f of files) {
   if (!/\.(js|css|html)$/.test(f)) continue;
+  if (f.includes(`${path.sep}vendor${path.sep}`)) continue; // libraries such as three.js only mention URLs in comments
   const text = fs.readFileSync(f, "utf8");
   const rel = path.relative(ROOT, f);
   // outside requests (fonts, CDNs, analytics, score servers) get games rejected

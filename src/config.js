@@ -7,7 +7,7 @@ export default {
 
   width: 720,
   height: 1280,
-  background: "#071224",
+  background: "transparent", // the 3D sea (src/rs/scene3d.js) is drawn behind the game canvas
 
   interstitialEveryNRuns: 3,
   minSecondsBetweenAds: 90,

@@ -122,8 +122,12 @@ export function createEngine(canvas, config) {
     last = t;
 
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = config.background;
-    g.fillRect(0, 0, canvas.width, canvas.height);
+    // "transparent" lets a WebGL canvas behind this one show through (3D games)
+    if (config.background === "transparent") g.clearRect(0, 0, canvas.width, canvas.height);
+    else {
+      g.fillStyle = config.background;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const s = view.scale * view.dpr;
     g.setTransform(s, 0, 0, s, view.offX * view.dpr, view.offY * view.dpr);
     g.save();

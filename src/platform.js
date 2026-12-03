@@ -40,6 +40,10 @@ async function init() {
       if (window.CrazyGames.SDK.environment !== "disabled") {
         name = "crazygames";
         cg = window.CrazyGames.SDK;
+        // CrazyGames' own "mute audio" setting overrides the game's sound settings
+        safe(() =>
+          cg.game.addSettingsChangeListener((s) => emit("audio", !(s && s.muteAudio)))
+        );
       }
     } catch (e) {
       console.warn("[platform] CrazyGames init failed", e);
@@ -75,6 +79,7 @@ const platform = {
   // Audio setting the platform wants (YouTube can mute the game itself).
   audioAllowed() {
     if (yt) return safe(() => yt.system.isAudioEnabled()) !== false;
+    if (cg) return !safe(() => cg.game.settings && cg.game.settings.muteAudio);
     return true;
   },
 

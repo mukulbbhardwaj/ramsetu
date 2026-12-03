@@ -116,6 +116,17 @@ export default {
     ]);
     loadSaves();
     window.addEventListener("wheel", (e) => (wheel += e.deltaY), { passive: true });
+    // read-only peek for the clip/preview-video recorder
+    window.__rs = {
+      get stones() {
+        return stones;
+      },
+      get countdown() {
+        return countdown;
+      },
+      HIT_Y,
+      LANE_W,
+    };
   },
 
   reset(a) {
@@ -136,7 +147,13 @@ export default {
     recordChecked = false;
     countedIn = false;
     toasts.length = 0;
-    sky.snap(0);
+    // recording only: ?demo=115 starts a run further along the bridge
+    const demo = Number(new URLSearchParams(location.search).get("demo")) || 0;
+    if (demo && api.state !== "loading") {
+      api.score = demo;
+      stage = stageFor(demo);
+    }
+    sky.snap(stage);
     api.music("bgm", 0.45);
   },
 

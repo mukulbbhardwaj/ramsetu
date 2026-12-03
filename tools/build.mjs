@@ -1,6 +1,6 @@
 // Makes upload-ready zips for each portal. Run from the game folder:
 //   node tools/build.mjs            -> all targets
-//   node tools/build.mjs youtube    -> just one (web | crazygames | youtube)
+//   node tools/build.mjs youtube    -> just one (web | crazygames | crazygames-basic | youtube)
 // Output: dist/<target>/ (a folder you can test) and dist/<game-id>-<target>.zip (what you upload).
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +10,9 @@ const ROOT = process.cwd();
 const TARGETS = {
   web: "", // your own site / itch.io: no SDK, no ads
   crazygames: '<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>',
+  // CrazyGames Basic Launch: SDK (saves, mute, events) but no ads, which Basic doesn't allow
+  "crazygames-basic":
+    '<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script><script>window.__MONKE_NO_ADS__ = true;</script>',
   youtube: '<script src="https://www.youtube.com/game_api/v1"></script>',
 };
 const INCLUDE = ["index.html", "style.css", "src", "assets"];

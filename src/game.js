@@ -327,15 +327,14 @@ export default {
     const sbx = startBox();
     const pulse = 1 + 0.02 * (1 + Math.sin(clock * (Math.PI / 1.4)));
     const img = api.img.start;
-    if (img) {
-      const cx = sbx.x + sbx.w / 2;
-      const cy = sbx.y + sbx.h / 2;
-      g.save();
-      g.translate(cx, cy);
-      g.scale(pulse, pulse);
-      g.drawImage(img, -sbx.w / 2, -sbx.h / 2, sbx.w, sbx.h);
-      g.restore();
-    }
+    const cx = sbx.x + sbx.w / 2;
+    const cy = sbx.y + sbx.h / 2;
+    g.save();
+    g.translate(cx, cy);
+    g.scale(pulse, pulse);
+    if (getLang() === "hi" && img) g.drawImage(img, -sbx.w / 2, -sbx.h / 2, sbx.w, sbx.h);
+    else drawStoneButton(g, sbx.w * 0.86, sbx.h * 0.72, t("startStone"));
+    g.restore();
     text(g, t("totalStones", totalStones), W / 2, sbx.y + sbx.h + 50, 26, "rgba(255,224,130,0.85)", { weight: 500 });
 
     drawToasts(g);
@@ -730,6 +729,57 @@ function startBox() {
   const img = api.img.start;
   const h = img ? (img.height / img.width) * w : 200;
   return { x: (W - w) / 2, y: 930, w, h };
+}
+
+// A carved-stone button drawn in code, for languages without a ready-made image.
+function drawStoneButton(g, w, h, label) {
+  const pts = [
+    [-0.5, -0.18], [-0.44, -0.42], [-0.2, -0.5], [0.12, -0.47], [0.38, -0.5], [0.5, -0.24],
+    [0.48, 0.2], [0.4, 0.46], [0.08, 0.5], [-0.25, 0.47], [-0.46, 0.4], [-0.5, 0.12],
+  ];
+  const shape = () => {
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x * w, y * h) : g.moveTo(x * w, y * h)));
+    g.closePath();
+  };
+  g.save();
+  g.shadowColor = "rgba(0,0,0,0.5)";
+  g.shadowBlur = 24;
+  g.shadowOffsetY = 8;
+  shape();
+  const gr = g.createLinearGradient(0, -h / 2, 0, h / 2);
+  gr.addColorStop(0, "#d9cfc5");
+  gr.addColorStop(0.55, "#b3a69b");
+  gr.addColorStop(1, "#7d6f66");
+  g.fillStyle = gr;
+  g.fill();
+  g.restore();
+  shape();
+  g.lineWidth = 4;
+  g.strokeStyle = "rgba(62,52,47,0.6)";
+  g.stroke();
+  // a few cracks
+  g.strokeStyle = "rgba(62,52,47,0.35)";
+  g.lineWidth = 2.5;
+  for (const [x1, y1, x2, y2, x3, y3] of [
+    [-0.38, -0.4, -0.3, -0.2, -0.33, -0.05],
+    [0.3, 0.42, 0.25, 0.25, 0.3, 0.12],
+    [0.42, -0.4, 0.34, -0.3, 0.37, -0.18],
+  ]) {
+    g.beginPath();
+    g.moveTo(x1 * w, y1 * h);
+    g.lineTo(x2 * w, y2 * h);
+    g.lineTo(x3 * w, y3 * h);
+    g.stroke();
+  }
+  // carved text: light edge below, dark red on top
+  g.font = font(Math.min(72, h * 0.42), 800);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "rgba(255,255,255,0.35)";
+  g.fillText(label, 0, 5);
+  g.fillStyle = "#5b1a1a";
+  g.fillText(label, 0, 2);
 }
 
 function drawBestCard(g, cy) {

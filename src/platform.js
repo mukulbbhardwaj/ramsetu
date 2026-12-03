@@ -66,6 +66,8 @@ const platform = {
     return name;
   },
   get hasAds() {
+    // a build can switch ads off (e.g. CrazyGames Basic Launch, where ads aren't allowed)
+    if (window.__MONKE_NO_ADS__) return false;
     return name === "youtube" || name === "crazygames";
   },
   get adPlaying() {
